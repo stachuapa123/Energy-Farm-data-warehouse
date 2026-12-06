@@ -9,12 +9,14 @@
 #   ./run.sh with               only dw_creation_scripts/with_partitions   (00 ... 06_0)
 #   ./run.sh compare            only dw_creation_scripts/compare_partitioned_vs_not.sql
 #   ./run.sh crosscheck         only queries/sql_crosscheck.sql (on EcoVoltDW)
-#   ./run.sh sources            the source system for the ETL stage (PowerMaster + weather staging)
+#   ./run.sh sources            the source system PowerMaster (+ weather staging) in the container mssql-source-db
 #   ./run.sh --reset without with compare     steps can be combined
 set -euo pipefail
 cd "$(dirname "$0")"
 
 CONTAINER="${MSSQL_CONTAINER:-mssql-db}"
+# The source system PowerMaster lives in its own container (docker-compose.yml: mssql-source-db); used by the "sources" step.
+SOURCE_CONTAINER="${MSSQL_SOURCE_CONTAINER:-mssql-source-db}"
 # Must match MSSQL_SA_PASSWORD in docker-compose.yml.
 MSSQL_SA_PASSWORD="${MSSQL_SA_PASSWORD:-EcoVolt_Strong_Pass_2025}"
 SQL_ROOT_IN_CONTAINER="/sql"
@@ -109,15 +111,22 @@ fi
 for step in "${STEPS[@]}"; do
   case "$step" in
     sources)
-      echo
-      echo "=================== copying Data/ to $CONTAINER:/var/opt/mssql/import ==================="
-      [ -d Data ] || { echo "ERROR: Data/ not found in $(pwd)" >&2; exit 1; }
-      docker exec -u root "$CONTAINER" mkdir -p /var/opt/mssql/import
-      docker cp Data/. "$CONTAINER":/var/opt/mssql/import/
-      docker exec -u root "$CONTAINER" chmod -R a+rX /var/opt/mssql/import
-      run_file "$(find_one PowerMaster_schema.sql)"
-      run_file "$(find_one Weather_linux_docker.sql)"
-      run_file "$(find_one load_snapshot_docker_linux.sql)"
+      # run in a subshell with CONTAINER = the source container, so the helpers above talk to it
+      (
+        CONTAINER="$SOURCE_CONTAINER"
+        docker inspect "$CONTAINER" >/dev/null 2>&1 \
+          || { echo "ERROR: container $CONTAINER not found - start it with: docker compose up -d" >&2; exit 1; }
+        for _ in $(seq 1 60); do sqlcmd_in_container -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 2; done
+        echo
+        echo "=================== copying Data/ to $CONTAINER:/var/opt/mssql/import ==================="
+        [ -d Data ] || { echo "ERROR: Data/ not found in $(pwd)" >&2; exit 1; }
+        docker exec -u root "$CONTAINER" mkdir -p /var/opt/mssql/import
+        docker cp Data/. "$CONTAINER":/var/opt/mssql/import/
+        docker exec -u root "$CONTAINER" chmod -R a+rX /var/opt/mssql/import
+        run_file "$(find_one PowerMaster_schema.sql)"
+        run_file "$(find_one Weather_linux_docker.sql)"
+        run_file "$(find_one load_snapshot_docker_linux.sql)"
+      )
       ;;
     without)
       if db_exists EcoVoltDW; then

@@ -1,7 +1,6 @@
-# Containers running as part of the EcoVolt data warehouse environment.
+# Containers running as part of the data warehouse environment.
 services:
-  # Microsoft SQL Server instance that stores the data warehouse databases (EcoVoltDW, EcoVoltDW_Part)
-  # and, for the ETL stage, the source database PowerMaster.
+  # Microsoft SQL Server instance that stores the data warehouse databases (EcoVoltDW, EcoVoltDW_Part).
   mssql:
     # SQL Server 2025 image; ordered columnstore indexes (CREATE CLUSTERED COLUMNSTORE INDEX ... ORDER) need 2022 or newer.
     image: mcr.microsoft.com/mssql/server:2025-latest
@@ -20,17 +19,40 @@ services:
     volumes:
       # A named volume preserves database files when the container is removed or recreated.
       - mssql_data:/var/opt/mssql
-      # Mounts the sample data in the container, for the BULK INSERT commands of 03_bulk_load.sql.
+      # Mounts the local ./bulk directory in the container, for the BULK INSERT commands of 03_bulk_load.sql.
       - ./bulk:/dw_data/bulk:ro
-      # Generator output (T1/, T2/, T2_delta/): the source files for the ETL stage (etl_process_scripts/).
+      # ETL: raw source files (Weather_Data.csv of the snapshots T1, T2), so that sqlcmd running inside the container can read them.
       - ./Data:/dw_data/sources:ro
-      # The repository, so that sqlcmd running inside the container (run.sh) can execute the scripts (sqlcmd -i).
+      # The whole repository (not only etl_process_scripts/), because run.sh also runs dw_creation_scripts/ with sqlcmd -i.
       - .:/sql:ro
     ports:
       # Maps host port 1433 to container port 1433, the default SQL Server port.
       - "1433:1433"
     networks:
       # The shared network lets other services connect to the database using hostname "mssql".
+      - data-net
+
+  # Separate SQL Server instance with the SOURCE database PowerMaster (the monitoring system). The data warehouse
+  # (container "mssql-db") reads it through a linked server, exactly as it would read a remote production system.
+  mssql-source-db:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    platform: linux/amd64
+    container_name: mssql-source-db
+    environment:
+      ACCEPT_EULA: "Y"
+      # Same password as the warehouse instance (local development setup).
+      MSSQL_SA_PASSWORD: "EcoVolt_Strong_Pass_2025"
+      TZ: Etc/UTC
+    volumes:
+      # Separate volume: the source system keeps its own files.
+      - mssql_source_data:/var/opt/mssql
+      # The PowerMaster CSV files of the snapshots (BULK INSERT) and the scripts.
+      - ./Data:/dw_data/sources:ro
+      - .:/sql:ro
+    ports:
+      # Host port 1434 -> container port 1433 (1433 is used by the warehouse instance).
+      - "1434:1433"
+    networks:
       - data-net
 
   # Cube provides a semantic layer and analytics API over the SQL Server database.
@@ -80,8 +102,10 @@ services:
 
 # Named volumes managed by Docker Compose.
 volumes:
-  # Persistent storage for SQL Server data.
+  # Persistent storage for SQL Server data (data warehouse instance).
   mssql_data:
+  # Persistent storage of the source-system instance.
+  mssql_source_data:
 
 # Networks used for communication between containers.
 networks:

@@ -6,7 +6,7 @@ This is the implementation of the data warehouse and the semantic layer for the 
 
 ## Project layout
 
-- `docker-compose.yml`: SQL Server and Cube services and their configuration.
+- `docker-compose.yml`: the SQL Server services (`mssql-db`: the warehouse; `mssql-source-db`: the source database PowerMaster for the ETL) and Cube, with their configuration.
 - `bulk/`: sample CSV files used to populate the warehouse, one per table (built by `Generator/export_bulk.py`).
 - `dw_creation_scripts/with_partitions/`: SQL scripts for the partitioned warehouse (database `EcoVoltDW_Part`), including a partitioned fact table and flat table.
 - `dw_creation_scripts/without_partitions/`: SQL scripts for the warehouse without partitioning (database `EcoVoltDW`).
@@ -15,6 +15,7 @@ This is the implementation of the data warehouse and the semantic layer for the 
 - `queries/`: the 10 Cube Playground queries of the requirements specification (`PLAYGROUND_QUERIES.md`, `q*.json`) and the same queries in SQL (`sql_crosscheck.sql`).
 - `docs/`: business process, requirements, relational and semantic layer design documents.
 - `Data/`, `Generator/`, `Schemas/`: the generated source data (snapshots T1 and T2), its generator, and the source system schemas (PowerMaster, Weather_Data).
+- `etl_process_scripts/`: the ETL process (initial and incremental load from PowerMaster and Weather_Data.csv). Python orchestration runs the T-SQL scripts, and verification is included; see `etl_process_scripts/README.md`.
 - `run.sh`: optional helper that runs the SQL scripts below with `sqlcmd` inside the container.
 
 ### Mapping to the assignment subtasks
@@ -32,7 +33,7 @@ This is the implementation of the data warehouse and the semantic layer for the 
 
 - Docker and Docker Compose.
 - A SQL Server client that supports `GO` batches, such as SQL Server Management Studio, Azure Data Studio, VS Code with the mssql extension, or `sqlcmd`.
-- Available local ports 1433 and 4000.
+- Available local ports 1433, 1434 and 4000.
 
 ### Start the services
 
