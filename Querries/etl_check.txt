@@ -1,0 +1,15 @@
+
+#Paste into terminal to check whether source db listens
+
+
+docker exec -it mssql-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'EcoVolt_Strong_Pass_2025' -d EcoVoltDW -Q "SELECT COUNT(*) FROM dbo.EnergyProduction"
+
+python orchestration/00_clean_data_warehouse.py
+python data_sources_cleaning/clean_datasources.py (only on a repeated test, when PowerMaster exists)
+
+python orchestration/01_load_data_into_data_sources.py --create-database T1
+python orchestration/02_ETL.py --snapshot T1
+python orchestration/03_verify.py
+python orchestration/01_load_data_into_data_sources.py T2
+python orchestration/02_ETL.py --snapshot T2
+python orchestration/03_verify.py --compare-with EcoVoltDW_Part

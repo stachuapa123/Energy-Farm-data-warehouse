@@ -1,0 +1,9 @@
+
+#Paste into terminal to check whether source db listens
+
+docker exec -it mssql-source-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'EcoVolt_Strong_Pass_2025' -d PowerMaster -Q "
+SELECT 'Manufacturer' AS TableName, COUNT(*) AS RowsCount FROM dbo.Manufacturer UNION ALL
+SELECT 'Zone',          COUNT(*) FROM dbo.Zone UNION ALL
+SELECT 'Model',         COUNT(*) FROM dbo.Model UNION ALL
+SELECT 'Unit',          COUNT(*) FROM dbo.Unit UNION ALL
+SELECT 'ProductionLog', COUNT(*) FROM dbo.ProductionLog;"
